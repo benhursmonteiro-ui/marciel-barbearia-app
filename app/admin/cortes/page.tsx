@@ -193,7 +193,7 @@ export default function AdminCortes() {
                     Nenhum barbeiro cadastrado.
                 </div>
             ) : (
-                <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {barberSummaries.map(({ barber, appointments: barberAppointments, visibleAppointments, total, pending, validated }, barberIndex) => (
                         <section
                             key={barber.id}
