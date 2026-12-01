@@ -35,6 +35,7 @@ export default function AdminLayout({
         { icon: "TrendingUp", label: "Dashboard", href: "/admin" },
         { icon: "CalendarRange", label: "Minha Agenda", href: "/admin/minha-agenda" },
         { icon: "Calendar", label: "Agendamentos", href: "/admin/agendamentos" },
+        { icon: "CheckCircle2", label: "Validar Cortes", href: "/admin/cortes" },
         { icon: "Scissors", label: "Serviços", href: "/admin/servicos" },
         { icon: "Clock", label: "Horários", href: "/admin/horarios" },
         { icon: "Users", label: "Profissionais", href: "/admin/profissionais" },
