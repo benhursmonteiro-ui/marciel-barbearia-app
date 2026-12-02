@@ -24,6 +24,34 @@ const EMPTY_FORM: BarberFormState = {
     name: "", email: "", password: "", commission: "40", specialty: "Corte Degradê", workingHours: "08:00 às 18:00", photo: ""
 };
 
+function formatWorkingHours(workingHours: unknown): string {
+    if (!workingHours) return "08:00 às 18:00";
+    if (typeof workingHours === "string") return workingHours.trim() || "08:00 às 18:00";
+    if (typeof workingHours === "object" && !Array.isArray(workingHours)) {
+        const entries = Object.values(
+            workingHours as Record<string, { start?: string; end?: string; closed?: boolean } | null | undefined>
+        );
+        const openDays = entries.filter(
+            (day): day is { start: string; end: string; closed?: boolean } =>
+                Boolean(day && typeof day === "object" && !day.closed && day.start && day.end)
+        );
+        if (openDays.length > 0) {
+            const first = openDays[0];
+            const allSame = openDays.every(d => d.start === first.start && d.end === first.end);
+            if (allSame) {
+                return `${first.start} às ${first.end}`;
+            }
+            const starts = openDays.map(d => d.start).sort();
+            const ends = openDays.map(d => d.end).sort();
+            return `${starts[0]} às ${ends[ends.length - 1]}`;
+        }
+        if (entries.length > 0) {
+            return "Agenda personalizada";
+        }
+    }
+    return "08:00 às 18:00";
+}
+
 export default function AdminProfissionais() {
     const { barbers, users, addBarber, updateBarber, removeBarber } = useBarber();
 
@@ -32,6 +60,8 @@ export default function AdminProfissionais() {
     const [isEditing, setIsEditing] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState<BarberFormState>(EMPTY_FORM);
+    const [originalWorkingHours, setOriginalWorkingHours] = useState<unknown>(null);
+    const [originalWorkingHoursLabel, setOriginalWorkingHoursLabel] = useState("");
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Calculated team metrics
@@ -39,22 +69,24 @@ export default function AdminProfissionais() {
         const total = barbers.length;
         const active = barbers.filter(b => b.active).length;
         const avgCommission = total > 0
-            ? Math.round(barbers.reduce((acc, b) => acc + (b.commission || 0), 0) / total)
+            ? Math.round(barbers.reduce((acc, b) => acc + (Number(b.commission) || 0), 0) / total)
             : 0;
         const avgRating = total > 0
-            ? (barbers.reduce((acc, b) => acc + (b.rating || 5.0), 0) / total).toFixed(1)
+            ? (barbers.reduce((acc, b) => acc + (Number(b.rating) || 5.0), 0) / total).toFixed(1)
             : "5.0";
 
         return { total, active, avgCommission, avgRating };
     }, [barbers]);
 
     const filteredBarbers = barbers.filter(b =>
-        (b.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.specialty || "").toLowerCase().includes(searchTerm.toLowerCase())
+        String(b.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(b.specialty || "").toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     const openCreate = () => {
         setForm({ ...EMPTY_FORM });
+        setOriginalWorkingHours(null);
+        setOriginalWorkingHoursLabel("");
         setIsEditing(false);
         setEditingId(null);
         setIsModalOpen(true);
@@ -62,15 +94,18 @@ export default function AdminProfissionais() {
 
     const openEdit = (barber: ContextBarber) => {
         const user = users.find((u: any) => u.id === barber.userId);
-        
+        const formattedHours = formatWorkingHours(barber.workingHours);
+
+        setOriginalWorkingHours(barber.workingHours ?? null);
+        setOriginalWorkingHoursLabel(formattedHours);
         setForm({
-            name: barber.name,
+            name: String(barber.name || ""),
             email: user?.email || "",
             password: "",
-            commission: barber.commission.toString(),
-            specialty: barber.specialty,
-            workingHours: barber.workingHours || "08:00 às 18:00",
-            photo: barber.photo || ""
+            commission: String(Number(barber.commission) || 0),
+            specialty: String(barber.specialty || "Corte Degradê"),
+            workingHours: formattedHours,
+            photo: String(barber.photo || "")
         });
         setIsEditing(true);
         setEditingId(barber.id);
@@ -101,11 +136,15 @@ export default function AdminProfissionais() {
         setIsSaving(true);
         try {
             if (isEditing && editingId) {
+                const keepStructuredHours =
+                    originalWorkingHours &&
+                    typeof originalWorkingHours === "object" &&
+                    form.workingHours === originalWorkingHoursLabel;
                 await updateBarber(editingId, {
                     name: form.name,
                     specialty: form.specialty,
-                    commission: parseInt(form.commission),
-                    workingHours: form.workingHours,
+                    commission: parseInt(form.commission, 10) || 0,
+                    workingHours: keepStructuredHours ? originalWorkingHours : form.workingHours,
                     photo: form.photo
                 });
             } else {
@@ -114,7 +153,7 @@ export default function AdminProfissionais() {
                     email: form.email,
                     password: form.password,
                     specialty: form.specialty,
-                    commission: parseInt(form.commission),
+                    commission: parseInt(form.commission, 10) || 0,
                     workingHours: form.workingHours,
                     photo: form.photo,
                     blockedSlots: [],
@@ -205,29 +244,29 @@ export default function AdminProfissionais() {
                         <div className="flex flex-col items-center text-center gap-3">
                             <div className="w-24 h-24 rounded-2xl border-2 border-[#D4AF37]/20 overflow-hidden flex items-center justify-center bg-[#1a1a1a] text-3xl font-black text-[#D4AF37] group-hover:border-[#D4AF37]/60 transition-all shadow-inner relative">
                                 {b.photo ? (
-                                    <img src={b.photo} alt={b.name} className="w-full h-full object-cover" />
+                                    <img src={b.photo} alt={String(b.name || "Profissional")} className="w-full h-full object-cover" />
                                 ) : (
-                                    <span>{b.name?.[0] || '?'}</span>
+                                    <span>{String(b.name || "?").charAt(0) || "?"}</span>
                                 )}
                             </div>
                             <div>
                                 <div className="flex items-center justify-center gap-2 mb-1">
-                                    <h3 className="text-lg font-black tracking-tight">{b.name}</h3>
+                                    <h3 className="text-lg font-black tracking-tight">{String(b.name || "Profissional")}</h3>
                                     <span className={`w-2.5 h-2.5 rounded-full ${b.active ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'bg-red-500'}`} />
                                 </div>
-                                <p className="text-[#D4AF37] text-[9px] uppercase font-black tracking-[0.2em]">{b.specialty}</p>
-                                <p className="text-gray-500 text-[9px] font-bold uppercase mt-1 italic">{b.workingHours || "08:00 às 18:00"}</p>
+                                <p className="text-[#D4AF37] text-[9px] uppercase font-black tracking-[0.2em]">{String(b.specialty || "")}</p>
+                                <p className="text-gray-500 text-[9px] font-bold uppercase mt-1 italic">{formatWorkingHours(b.workingHours)}</p>
                             </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-[#0a0a0a] p-3 rounded-2xl border border-[#1f1f1f] text-center">
                                 <p className="text-[8px] text-gray-500 uppercase font-black tracking-widest mb-1">Comissão</p>
-                                <p className="text-base font-black text-white">{b.commission}%</p>
+                                <p className="text-base font-black text-white">{Number(b.commission) || 0}%</p>
                             </div>
                             <div className="bg-[#0a0a0a] p-3 rounded-2xl border border-[#1f1f1f] text-center">
                                 <p className="text-[8px] text-gray-500 uppercase font-black tracking-widest mb-1">Rating</p>
-                                <p className="text-base font-black text-[#D4AF37]">{(b.rating || 5.0).toFixed(1)} ★</p>
+                                <p className="text-base font-black text-[#D4AF37]">{(Number(b.rating) || 5.0).toFixed(1)} ★</p>
                             </div>
                         </div>
 
@@ -292,12 +331,12 @@ export default function AdminProfissionais() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-2">E-mail *</label>
-                                    <Input required type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder="email@barba.com" />
+                                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-2">E-mail {!isEditing && "*"}</label>
+                                    <Input required={!isEditing} type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder="email@barba.com" />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-2">Senha *</label>
-                                    <Input required type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder="******" />
+                                    <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-2">Senha {!isEditing && "*"}</label>
+                                    <Input required={!isEditing} type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder="******" />
                                 </div>
                             </div>
 

@@ -108,6 +108,7 @@ export default function AdminHorarios() {
 
     const toggleSlot = (day: string, hour: string) => {
         const targetDate = weekDates[day];
+        if (targetDate && targetDate < getTodayLocalDateStr()) return;
         const currentlyBlocked = isAnySlotBlocked(blockedSlots, day, hour, targetDate);
 
         setBlockedSlots(prev => {
@@ -121,6 +122,7 @@ export default function AdminHorarios() {
 
     const blockEntireDay = (day: string) => {
         const targetDate = weekDates[day];
+        if (targetDate && targetDate < getTodayLocalDateStr()) return;
         const allHoursBlocked = hours.every(h => isAnySlotBlocked(blockedSlots, day, h, targetDate));
 
         setBlockedSlots(prev => {
@@ -281,12 +283,13 @@ export default function AdminHorarios() {
                                             <th key={day} className="p-6 text-center border-r border-[#1f1f1f] last:border-0 min-w-[120px]">
                                                 <div className="flex flex-col items-center gap-2">
                                                     <span className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-black">{day}</span>
-                                                    {(day === "Segunda" || day === "Domingo" || (selectedBarberId === 'all' ? (shopConfig?.workingHours as any)?.[day]?.closed : ((barbers.find(b=>b.id===selectedBarberId)?.workingHours as any)?.[day]?.closed ?? (shopConfig?.workingHours as any)?.[day]?.closed))) && (
+                                                    {weekDates[day] >= getTodayLocalDateStr() && (day === "Segunda" || day === "Domingo" || (selectedBarberId === 'all' ? (shopConfig?.workingHours as any)?.[day]?.closed : ((barbers.find(b=>b.id===selectedBarberId)?.workingHours as any)?.[day]?.closed ?? (shopConfig?.workingHours as any)?.[day]?.closed))) && (
                                                         <span className="text-[7px] text-red-500/80 font-black uppercase tracking-widest bg-red-500/5 px-2 py-0.5 rounded-full border border-red-500/10 -mt-1">Fechado</span>
                                                     )}
                                                     <button
                                                         onClick={() => blockEntireDay(day)}
-                                                        className="text-[8px] uppercase font-black px-2 py-1 bg-red-500/10 text-red-500 border border-red-500/20 rounded hover:bg-red-500 hover:text-white transition-all cursor-pointer"
+                                                        disabled={weekDates[day] < getTodayLocalDateStr()}
+                                                        className="text-[8px] uppercase font-black px-2 py-1 bg-red-500/10 text-red-500 border border-red-500/20 rounded hover:bg-red-500 hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                                         title="Alternar todos os horários deste dia"
                                                     >
                                                         Alternar Dia
@@ -308,29 +311,33 @@ export default function AdminHorarios() {
                                                 const isClosed = dayConfig !== undefined ? !!dayConfig.closed : (day === "Segunda" || day === "Domingo");
                                                 const isOutsideHours = (!isClosed && dayConfig) ? (hour < dayConfig.start || hour > dayConfig.end) : false;
                                                 const targetDate = weekDates[day];
-                                                const isBlocked = isAnySlotBlocked(blockedSlots, day, hour, targetDate);
+                                                const isPastDate = !!targetDate && targetDate < getTodayLocalDateStr();
+                                                const isBlocked = !isPastDate && isAnySlotBlocked(blockedSlots, day, hour, targetDate);
                                                 const appointment = getAppointmentForSlot(day, hour);
+                                                const showAsClosed = !isPastDate && isClosed;
+                                                const showAsOutsideHours = !isPastDate && isOutsideHours;
 
                                                 return (
                                                     <td key={day} className="p-2 border-r border-[#1f1f1f] last:border-0 group">
                                                         <button
-                                                            disabled={!!appointment}
-                                                            onClick={() => !appointment && toggleSlot(day, hour)}
+                                                            disabled={!!appointment || isPastDate}
+                                                            onClick={() => !appointment && !isPastDate && toggleSlot(day, hour)}
                                                             className={`w-full py-4 rounded-xl text-[10px] font-bold uppercase transition-all flex items-center justify-center gap-2 cursor-pointer ${appointment 
                                                                 ? 'bg-gray-800 text-gray-400 border border-gray-700 cursor-default' 
                                                                 : isBlocked
                                                                     ? 'bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25'
-                                                                    : isClosed
+                                                                    : showAsClosed
                                                                         ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
-                                                                        : isOutsideHours
+                                                                        : showAsOutsideHours
                                                                             ? 'bg-blue-500/10 text-blue-300 border border-blue-500/20 hover:bg-blue-500/20'
                                                                             : 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 hover:bg-emerald-500 hover:text-black'
                                                                 }`}
                                                             title={
                                                                 appointment ? `Agendado: ${appointment.clientName}` :
                                                                 isBlocked ? "Horário Bloqueado (Clique para Desbloquear)" :
-                                                                isClosed ? "Dia Fechado (Clique para Bloquear/Liberar)" :
-                                                                isOutsideHours ? "Horário Fora do Turno Padrão (Clique para Bloquear/Liberar)" :
+                                                                isPastDate ? "Dia anterior - Horário livre" :
+                                                                showAsClosed ? "Dia Fechado (Clique para Bloquear/Liberar)" :
+                                                                showAsOutsideHours ? "Horário Fora do Turno Padrão (Clique para Bloquear/Liberar)" :
                                                                 "Horário Livre (Clique para Bloquear)"
                                                             }
                                                         >
@@ -341,9 +348,9 @@ export default function AdminHorarios() {
                                                                 </div>
                                                             ) : isBlocked ? (
                                                                 <><Icon name="XCircle" className="w-3 h-3 text-red-400" /> Bloqueado</>
-                                                            ) : isClosed ? (
+                                                            ) : showAsClosed ? (
                                                                 <><Icon name="Clock" className="w-3 h-3 text-amber-400" /> Fechado</>
-                                                            ) : isOutsideHours ? (
+                                                            ) : showAsOutsideHours ? (
                                                                 <><Icon name="CheckCircle" className="w-3 h-3 text-blue-400" /> Extra</>
                                                             ) : (
                                                                 <><Icon name="CheckCircle" className="w-3 h-3 text-emerald-500" /> Livre</>
