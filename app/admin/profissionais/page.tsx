@@ -163,7 +163,7 @@ export default function AdminProfissionais() {
             setIsModalOpen(false);
         } catch (error) {
             console.error(error);
-            alert("Erro ao salvar profissional.");
+            alert(error instanceof Error ? error.message : "Erro ao salvar profissional.");
         } finally {
             setIsSaving(false);
         }

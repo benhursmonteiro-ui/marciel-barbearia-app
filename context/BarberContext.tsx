@@ -15,7 +15,8 @@ import {
     query, 
     orderBy, 
     limit, 
-    where 
+    where,
+    writeBatch
 } from 'firebase/firestore';
 import { setAuthCookie, clearAuthCookie } from '@/lib/auth-cookies';
 
@@ -186,7 +187,7 @@ interface BarberContextType {
     addService: (service: Omit<Service, 'id'>) => Promise<void>;
     updateService: (id: string, service: Partial<Service>) => Promise<void>;
     removeService: (id: string) => Promise<void>;
-    addBarber: (barber: Omit<Barber, 'id' | 'userId' | 'rating' | 'reviews' | 'active'> & { email: string; password?: string }) => Promise<void>;
+    addBarber: (barber: Omit<Barber, 'id' | 'userId' | 'rating' | 'reviews' | 'active'> & { email: string; password?: string; userId?: string }) => Promise<void>;
     updateBarber: (id: string, data: Partial<Barber>) => Promise<void>;
     removeBarber: (id: string) => Promise<void>;
     updateUser: (id: string, data: Partial<User>) => Promise<void>;
@@ -751,10 +752,43 @@ export function BarberProvider({ children }: { children: React.ReactNode }) {
         });
     };
 
-    const addBarber = async (data: any) => {
+    const addBarber = async (data: Omit<Barber, 'id' | 'userId' | 'rating' | 'reviews' | 'active'> & { email: string; password?: string; userId?: string }) => {
+        const email = data.email.trim().toLowerCase();
+        let userId = data.userId || "";
+        let newUser: User | null = null;
+        let userRef: ReturnType<typeof doc> | null = null;
+
+        if (data.password) {
+            const existingUser = users.some(user => user.email.trim().toLowerCase() === email)
+                || !(await getDocs(query(collection(db, 'usuarios'), where('email', '==', email)))).empty;
+            if (existingUser) {
+                throw new Error("Este e-mail já está cadastrado. Use outro e-mail para o profissional.");
+            }
+
+            userRef = doc(collection(db, 'usuarios'));
+            userId = userRef.id;
+            newUser = {
+                id: userRef.id,
+                name: data.name,
+                email,
+                password: data.password,
+                role: 'barber'
+            };
+        } else if (!userId) {
+            userId = users.find(user => user.email.trim().toLowerCase() === email)?.id || "";
+            if (!userId) {
+                const existingUser = await getDocs(query(collection(db, 'usuarios'), where('email', '==', email)));
+                userId = existingUser.docs[0]?.id || "";
+            }
+            if (!userId) {
+                throw new Error("Não foi encontrada uma conta para vincular a este profissional.");
+            }
+        }
+
+        const barberRef = doc(collection(db, 'barbeiros'));
         const newBarb: Barber = {
-            id: `barb-${Date.now()}`,
-            userId: `user-${Date.now()}`,
+            id: barberRef.id,
+            userId,
             name: data.name,
             specialty: data.specialty || 'Barbeiro Profissional',
             commission: data.commission || 50,
@@ -767,25 +801,36 @@ export function BarberProvider({ children }: { children: React.ReactNode }) {
             holidays: data.holidays || []
         };
 
-        try {
-            const docRef = await addDoc(collection(db, 'barbeiros'), {
-                name: newBarb.name,
-                specialty: newBarb.specialty,
-                commission: newBarb.commission,
-                rating: newBarb.rating,
-                reviews: newBarb.reviews,
-                active: newBarb.active,
-                photo: newBarb.photo,
-                workingHours: newBarb.workingHours || null,
-                blockedSlots: newBarb.blockedSlots,
-                holidays: newBarb.holidays,
+        const batch = writeBatch(db);
+        if (userRef && newUser) {
+            batch.set(userRef, {
+                name: newUser.name,
+                email: newUser.email,
+                password: newUser.password,
+                role: newUser.role,
                 createdAt: new Date().toISOString()
             });
-            newBarb.id = docRef.id;
-        } catch (e) {
-            console.warn('[MBS] Firebase addBarber notice:', e);
         }
+        batch.set(barberRef, {
+            userId: newBarb.userId,
+            name: newBarb.name,
+            specialty: newBarb.specialty,
+            commission: newBarb.commission,
+            rating: newBarb.rating,
+            reviews: newBarb.reviews,
+            active: newBarb.active,
+            photo: newBarb.photo,
+            workingHours: newBarb.workingHours || null,
+            blockedSlots: newBarb.blockedSlots,
+            holidays: newBarb.holidays,
+            createdAt: new Date().toISOString()
+        });
+        await batch.commit();
 
+        if (newUser) {
+            const createdUser = newUser;
+            setUsers(prev => [...prev.filter(user => user.id !== createdUser.id), createdUser]);
+        }
         setBarbers(prev => {
             const updated = [...prev, newBarb];
             safeCache('mbs_cache_barbers', updated);

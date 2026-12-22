@@ -89,6 +89,7 @@ export default function AdminMinhaAgenda() {
             await addBarber({
                 name: currentUser.name || "Marciel",
                 email: currentUser.email,
+                userId: currentUser.id,
                 specialty: "Corte Premium",
                 commission: 100,
                 workingHours: "08:00 às 18:00",
