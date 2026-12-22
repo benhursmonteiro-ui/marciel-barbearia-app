@@ -188,6 +188,7 @@ interface BarberContextType {
     updateService: (id: string, service: Partial<Service>) => Promise<void>;
     removeService: (id: string) => Promise<void>;
     addBarber: (barber: Omit<Barber, 'id' | 'userId' | 'rating' | 'reviews' | 'active'> & { email: string; password?: string; userId?: string }) => Promise<void>;
+    saveBarberLogin: (barberId: string, name: string, email: string, password: string) => Promise<void>;
     updateBarber: (id: string, data: Partial<Barber>) => Promise<void>;
     removeBarber: (id: string) => Promise<void>;
     updateUser: (id: string, data: Partial<User>) => Promise<void>;
@@ -752,6 +753,54 @@ export function BarberProvider({ children }: { children: React.ReactNode }) {
         });
     };
 
+    const saveBarberLogin = async (barberId: string, name: string, email: string, password: string) => {
+        const cleanEmail = email.trim().toLowerCase();
+        const barber = barbers.find(item => item.id === barberId);
+        if (!barber) {
+            throw new Error("Profissional não encontrado.");
+        }
+
+        const existingUsers = await getDocs(query(collection(db, 'usuarios'), where('email', '==', cleanEmail)));
+        const cachedUser = users.find(user => user.email.trim().toLowerCase() === cleanEmail);
+        const existingUserDoc = existingUsers.docs[0];
+        const existingUser: User | null = cachedUser || (existingUserDoc ? {
+            id: existingUserDoc.id,
+            name: existingUserDoc.data().name || name,
+            email: existingUserDoc.data().email || cleanEmail,
+            role: (existingUserDoc.data().role || 'client') as UserRole
+        } : null);
+
+        if (existingUser?.role === 'admin') {
+            throw new Error("Não é possível usar o e-mail de um administrador para a conta do barbeiro.");
+        }
+        if (existingUser && barbers.some(item => item.id !== barberId && item.userId === existingUser.id)) {
+            throw new Error("Este e-mail já está vinculado a outro profissional.");
+        }
+
+        const userRef = existingUser
+            ? doc(db, 'usuarios', existingUser.id)
+            : doc(collection(db, 'usuarios'));
+        const updatedUser: User = {
+            id: userRef.id,
+            name,
+            email: cleanEmail,
+            password,
+            role: 'barber'
+        };
+        const batch = writeBatch(db);
+        batch.set(userRef, {
+            name: updatedUser.name,
+            email: updatedUser.email,
+            password: updatedUser.password,
+            role: updatedUser.role
+        }, { merge: true });
+        batch.set(doc(db, 'barbeiros', barberId), { userId: userRef.id }, { merge: true });
+        await batch.commit();
+
+        setUsers(prev => [updatedUser, ...prev.filter(user => user.id !== updatedUser.id)]);
+        setBarbers(prev => prev.map(item => item.id === barberId ? { ...item, userId: userRef.id } : item));
+    };
+
     const addBarber = async (data: Omit<Barber, 'id' | 'userId' | 'rating' | 'reviews' | 'active'> & { email: string; password?: string; userId?: string }) => {
         const email = data.email.trim().toLowerCase();
         let userId = data.userId || "";
@@ -1032,6 +1081,7 @@ export function BarberProvider({ children }: { children: React.ReactNode }) {
             updateService,
             removeService,
             addBarber,
+            saveBarberLogin,
             updateBarber,
             removeBarber,
             updateUser,

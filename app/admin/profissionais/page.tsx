@@ -53,7 +53,7 @@ function formatWorkingHours(workingHours: unknown): string {
 }
 
 export default function AdminProfissionais() {
-    const { barbers, users, addBarber, updateBarber, removeBarber } = useBarber();
+    const { barbers, users, addBarber, saveBarberLogin, updateBarber, removeBarber } = useBarber();
 
     const [searchTerm, setSearchTerm] = useState("");
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -140,6 +140,12 @@ export default function AdminProfissionais() {
                     originalWorkingHours &&
                     typeof originalWorkingHours === "object" &&
                     form.workingHours === originalWorkingHoursLabel;
+                if (form.password) {
+                    if (!form.email.trim()) {
+                        throw new Error("Informe o e-mail para configurar o acesso do profissional.");
+                    }
+                    await saveBarberLogin(editingId, form.name, form.email, form.password);
+                }
                 await updateBarber(editingId, {
                     name: form.name,
                     specialty: form.specialty,
@@ -336,7 +342,7 @@ export default function AdminProfissionais() {
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-2">Senha {!isEditing && "*"}</label>
-                                    <Input required={!isEditing} type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder="******" />
+                                    <Input required={!isEditing} type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} className="bg-[#1a1a1a] border-transparent h-14 rounded-2xl" placeholder={isEditing ? "Nova senha do profissional" : "******"} />
                                 </div>
                             </div>
 
