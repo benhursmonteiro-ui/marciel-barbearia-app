@@ -926,12 +926,13 @@ export function BarberProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updateUser = async (id: string, data: Partial<User>) => {
-        try {
-            await updateDoc(doc(db, 'usuarios', id), data);
-        } catch (e) {
-            console.warn('[MBS] Firebase updateUser notice:', e);
-        }
+        await updateDoc(doc(db, 'usuarios', id), data);
         setUsers(prev => prev.map(u => u.id === id ? { ...u, ...data } : u));
+        if (currentUser?.id === id) {
+            const updatedCurrentUser = { ...currentUser, ...data };
+            setCurrentUser(updatedCurrentUser);
+            localStorage.setItem('mbs_current_user', JSON.stringify(updatedCurrentUser));
+        }
     };
 
     const updateShopConfig = async (config: Partial<ShopConfig>) => {

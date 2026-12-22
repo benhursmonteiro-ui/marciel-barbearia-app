@@ -55,10 +55,11 @@ export default function BarberProfile() {
         setIsLoading(true);
         try {
             // 1. Atualiza dados do usuário (nome, senha se houver)
-            const userUpdate: any = { name: formData.name };
-            if (formData.password) userUpdate.password = formData.password;
-            
-            await updateUser(currentUser.id, userUpdate);
+            await updateUser(currentUser.id, {
+                name: formData.name,
+                phone: formData.phone,
+                ...(formData.password ? { password: formData.password } : {})
+            });
 
             // 2. Atualiza dados do barbeiro (especialidade)
             if (barber) {
@@ -72,7 +73,7 @@ export default function BarberProfile() {
             setTimeout(() => setSuccess(false), 3000);
         } catch (error) {
             console.error(error);
-            alert("Erro ao salvar perfil.");
+            alert(error instanceof Error ? error.message : "Erro ao salvar perfil.");
         } finally {
             setIsLoading(false);
         }
@@ -179,7 +180,7 @@ export default function BarberProfile() {
                                     </div>
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 ml-1 italic">Telefone Celular</label>
+                                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-500 ml-1 italic">WhatsApp de contato</label>
                                     <div className="relative group">
                                         <Smartphone className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 group-focus-within:text-[var(--color-primary-gold)] transition-colors" />
                                         <Input 

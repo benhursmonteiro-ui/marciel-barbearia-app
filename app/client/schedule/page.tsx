@@ -293,8 +293,18 @@ _Confirmado pelo app Marciel BarberShop_`;
                                         }`}
                                 >
                                     <div className="relative mb-4">
-                                        <div className="w-20 h-20 rounded-2xl bg-black border border-white/10 flex items-center justify-center text-[var(--color-primary-gold)] text-4xl">
-                                            👤
+                                        <div className="relative w-20 h-20 rounded-2xl bg-black border border-white/10 flex items-center justify-center text-[var(--color-primary-gold)] text-4xl overflow-hidden">
+                                            <User aria-hidden="true" className="w-9 h-9" />
+                                            {typeof b.photo === 'string' && b.photo.trim() && (
+                                                <img
+                                                    src={b.photo}
+                                                    alt={`Foto de ${b.name}`}
+                                                    className="absolute inset-0 w-full h-full object-cover"
+                                                    onError={event => {
+                                                        event.currentTarget.style.display = 'none';
+                                                    }}
+                                                />
+                                            )}
                                         </div>
                                         <div className="absolute -bottom-2 -right-2 bg-black border border-[var(--color-primary-gold)] text-[var(--color-primary-gold)] text-[10px] px-1.5 py-0.5 rounded-lg flex items-center gap-1 font-bold">
                                             <Star className="w-2 h-2 fill-current" /> {b.rating}
