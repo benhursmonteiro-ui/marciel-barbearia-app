@@ -15,7 +15,8 @@ import {
     addSlotToList,
     getDateTimestamp,
     isSameDay,
-    formatDateBR
+    formatDateBR,
+    getEffectiveWorkingDay
 } from "@/lib/timeUtils";
 
 export default function AdminHorarios() {
@@ -279,24 +280,35 @@ export default function AdminHorarios() {
                                 <thead>
                                     <tr className="bg-[#161616] border-b border-[#1f1f1f]">
                                         <th className="p-6 text-left text-[10px] uppercase tracking-widest text-gray-500 font-bold border-r border-[#1f1f1f] w-32">Horário</th>
-                                        {days.map(day => (
-                                            <th key={day} className="p-6 text-center border-r border-[#1f1f1f] last:border-0 min-w-[120px]">
-                                                <div className="flex flex-col items-center gap-2">
-                                                    <span className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-black">{day}</span>
-                                                    {weekDates[day] >= getTodayLocalDateStr() && (day === "Segunda" || day === "Domingo" || (selectedBarberId === 'all' ? (shopConfig?.workingHours as any)?.[day]?.closed : ((barbers.find(b=>b.id===selectedBarberId)?.workingHours as any)?.[day]?.closed ?? (shopConfig?.workingHours as any)?.[day]?.closed))) && (
-                                                        <span className="text-[7px] text-red-500/80 font-black uppercase tracking-widest bg-red-500/5 px-2 py-0.5 rounded-full border border-red-500/10 -mt-1">Fechado</span>
-                                                    )}
-                                                    <button
-                                                        onClick={() => blockEntireDay(day)}
-                                                        disabled={weekDates[day] < getTodayLocalDateStr()}
-                                                        className="text-[8px] uppercase font-black px-2 py-1 bg-red-500/10 text-red-500 border border-red-500/20 rounded hover:bg-red-500 hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                                                        title="Alternar todos os horários deste dia"
-                                                    >
-                                                        Alternar Dia
-                                                    </button>
-                                                </div>
-                                            </th>
-                                        ))}
+                                        {days.map(day => {
+                                            const currentBarber = selectedBarberId === 'all'
+                                                ? undefined
+                                                : barbers.find(b => b.id === selectedBarberId);
+                                            const dayConfig = getEffectiveWorkingDay(
+                                                day,
+                                                shopConfig?.workingHours,
+                                                currentBarber?.workingHours
+                                            );
+
+                                            return (
+                                                <th key={day} className="p-6 text-center border-r border-[#1f1f1f] last:border-0 min-w-[120px]">
+                                                    <div className="flex flex-col items-center gap-2">
+                                                        <span className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-black">{day}</span>
+                                                        {weekDates[day] >= getTodayLocalDateStr() && dayConfig.closed && (
+                                                            <span className="text-[7px] text-red-500/80 font-black uppercase tracking-widest bg-red-500/5 px-2 py-0.5 rounded-full border border-red-500/10 -mt-1">Fechado</span>
+                                                        )}
+                                                        <button
+                                                            onClick={() => blockEntireDay(day)}
+                                                            disabled={weekDates[day] < getTodayLocalDateStr()}
+                                                            className="text-[8px] uppercase font-black px-2 py-1 bg-red-500/10 text-red-500 border border-red-500/20 rounded hover:bg-red-500 hover:text-white transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                                            title="Alternar todos os horários deste dia"
+                                                        >
+                                                            Alternar Dia
+                                                        </button>
+                                                    </div>
+                                                </th>
+                                            );
+                                        })}
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[#1f1f1f]">
@@ -307,9 +319,15 @@ export default function AdminHorarios() {
                                             </td>
                                             {days.map(day => {
                                                 const currentBarber = barbers.find(b => b.id === selectedBarberId);
-                                                const dayConfig = (currentBarber?.workingHours as any)?.[day] || (shopConfig?.workingHours as any)?.[day];
-                                                const isClosed = dayConfig !== undefined ? !!dayConfig.closed : (day === "Segunda" || day === "Domingo");
-                                                const isOutsideHours = (!isClosed && dayConfig) ? (hour < dayConfig.start || hour > dayConfig.end) : false;
+                                                const dayConfig = getEffectiveWorkingDay(
+                                                    day,
+                                                    shopConfig?.workingHours,
+                                                    currentBarber?.workingHours
+                                                );
+                                                const isClosed = dayConfig.closed;
+                                                const isOutsideHours = (!isClosed && dayConfig.start && dayConfig.end)
+                                                    ? (hour < dayConfig.start || hour > dayConfig.end)
+                                                    : false;
                                                 const targetDate = weekDates[day];
                                                 const isPastDate = !!targetDate && targetDate < getTodayLocalDateStr();
                                                 const isBlocked = !isPastDate && isAnySlotBlocked(blockedSlots, day, hour, targetDate);

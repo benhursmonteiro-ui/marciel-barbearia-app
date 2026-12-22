@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Calendar } from '@/components/ui/Calendar';
 import { useBarber, Service, Barber, ShopConfig } from '@/context/BarberContext';
 import { useRouter } from 'next/navigation';
-import { timeToMinutes, getDurationMinutes, getTodayLocalDateStr, isAnySlotBlocked, isSameDay } from '@/lib/timeUtils';
+import { timeToMinutes, getDurationMinutes, getTodayLocalDateStr, isAnySlotBlocked, isSameDay, getEffectiveWorkingDay } from '@/lib/timeUtils';
 
 export default function SchedulePage() {
     const router = useRouter();
@@ -37,7 +37,11 @@ export default function SchedulePage() {
         
         const dayNames = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
         const dayName = dayNames[dateObj.getDay()];
-        const dayConfig = (selectedBarber as any)?.workingHours?.[dayName] || shopConfig.workingHours?.[dayName];
+        const dayConfig = getEffectiveWorkingDay(
+            dayName,
+            shopConfig.workingHours,
+            selectedBarber.workingHours
+        );
         
         let generatedSlots: string[] = [];
         let shopEndMinutes = 0;

@@ -207,3 +207,33 @@ export function formatDateBR(val: number | string): string {
     return `${day}/${month}/${year}`;
 }
 
+export interface WorkingDayHours {
+    start?: string;
+    end?: string;
+    closed?: boolean;
+}
+
+export function getEffectiveWorkingDay(
+    day: string,
+    shopHours?: Record<string, WorkingDayHours>,
+    barberHours?: unknown
+): WorkingDayHours {
+    const shopDay = shopHours?.[day];
+    let barberDay: WorkingDayHours | undefined;
+
+    if (barberHours && typeof barberHours === 'object' && !Array.isArray(barberHours)) {
+        const value = (barberHours as Record<string, unknown>)[day];
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+            barberDay = value as WorkingDayHours;
+        }
+    }
+
+    const effectiveHours = barberDay || shopDay || {};
+    const defaultClosed = !barberDay && !shopDay && (day === 'Segunda' || day === 'Domingo');
+
+    return {
+        ...effectiveHours,
+        closed: Boolean(shopDay?.closed || barberDay?.closed || defaultClosed)
+    };
+}
+
